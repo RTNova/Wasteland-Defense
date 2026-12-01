@@ -51,13 +51,16 @@ export const getRewardMultiplier = (waveNum: number, isEndless: boolean): number
 export const FLAME_MAX_TARGETS = 3; // enemigos que puede golpear una misma llama (antes 99)
 export const FLAME_UPGRADE_DAMAGE_MULT = 1.25; // por nivel, además del +5% general (antes 1.45)
 export const FLAME_UPGRADE_COOLDOWN_MULT = 0.95; // por nivel (antes 0.9)
-export const FLAME_BURST_SHOTS = 10; // llamas por ráfaga
+export const FLAME_BURST_SHOTS = 10; // disparos por ráfaga
 export const FLAME_BURST_PAUSE_FRAMES = 30; // pausa tras cada ráfaga
+export const FLAME_STREAMS = 2; // llamas por disparo: chorro más denso
+export const FLAME_STREAM_DAMAGE_MULT = 0.6; // daño de cada llama (2 x 0,6 = 1,2x por disparo)
+export const FLAME_SPREAD = 0.35; // cono fijo en radianes: cerrado y preciso, sin ir en línea recta
 
-/** DPS real del Incinerator contra un objetivo, contando la pausa entre ráfagas. */
+/** DPS real del Incinerator contra un objetivo, contando los chorros y la pausa entre ráfagas. */
 export const flameRealDps = (damage: number, cooldownFrames: number): number => {
   const cycleFrames = FLAME_BURST_SHOTS * cooldownFrames + FLAME_BURST_PAUSE_FRAMES;
-  return (damage * FLAME_BURST_SHOTS * FRAMES_PER_SECOND) / cycleFrames;
+  return (damage * FLAME_STREAM_DAMAGE_MULT * FLAME_STREAMS * FLAME_BURST_SHOTS * FRAMES_PER_SECOND) / cycleFrames;
 };
 
 /** Segundos que tarda un Incinerator en limpiar `count` enemigos juntos de `hp` de vida cada uno. */
@@ -71,6 +74,17 @@ export interface UpgradableStats {
   range: number;
   cooldown: number;
 }
+
+/**
+ * Frames que debe vivir un proyectil para cubrir el alcance real de su torre (+5 de margen).
+ * Antes la vida era fija (60 balas, 30 llamas) y a niveles altos el alcance superaba lo que el
+ * proyectil podía recorrer: la torre apuntaba a enemigos que nunca llegaba a alcanzar
+ * (p. ej. Ranger con 581 de alcance y balas de 480 px, o el Incinerator con la rama
+ * "Alcance largo" y llamas clavadas en 150 px).
+ */
+export const getTravelLifespan = (rangePx: number, speedPxPerFrame: number, minLifespan: number): number =>
+  Math.max(minLifespan, Math.ceil(rangePx / speedPxPerFrame) + 5);
+
 
 /**
  * Estadísticas tras subir un nivel. Flamethrower y Shockwave ganan más daño y cadencia, sin alcance.

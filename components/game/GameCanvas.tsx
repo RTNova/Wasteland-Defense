@@ -10,7 +10,7 @@ import { PostWaveSummaryModal, WaveSummaryData } from '../ui/PostWaveSummaryModa
 import { GameMenuModal } from '../ui/GameMenuModal';
 import { soundManager, SoundSettings } from '../../config/soundManager';
 import { getDifficultyConfig } from '../../config/difficulty';
-import { FLAME_MAX_TARGETS, FLAME_BURST_SHOTS, FLAME_BURST_PAUSE_FRAMES, getUpgradeCost, applyUpgradeStats, getWaveHpMultiplier, getRewardMultiplier, getStartingMoney } from '../../config/balance';
+import { FLAME_MAX_TARGETS, FLAME_BURST_SHOTS, FLAME_BURST_PAUSE_FRAMES, FLAME_STREAMS, FLAME_STREAM_DAMAGE_MULT, FLAME_SPREAD, getUpgradeCost, applyUpgradeStats, getWaveHpMultiplier, getRewardMultiplier, getStartingMoney, getTravelLifespan } from '../../config/balance';
 import { getArmoryEffects } from '../../config/skillTree';
 import { getEndlessScaling } from '../../config/endlessScaling';
 import {
@@ -1413,22 +1413,27 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         else if (tower.type === TowerType.FLAMETHROWER) {
             if (tower.burstCount === undefined) tower.burstCount = 0;
             tower.cooldownTimer = effectiveCooldown;
-            const spread = 0.4; 
-            const randomizedAngle = angle + (Math.random() * spread - spread/2);
+            // Cono cerrado y fijo (0,35 rad): las llamas viven lo que tardan en cubrir el
+            // alcance real y salen en varios chorros por disparo, denso y preciso.
+            const flameLife = getTravelLifespan(effectiveRange, 5, 30);
+            const streamDamage = Math.max(1, Math.round(effectiveDamage * FLAME_STREAM_DAMAGE_MULT));
 
             // Healing Reduction Scaling
             const healRed = Math.min(0.9, 0.3 + ((tower.level - 1) * 0.1));
 
-            projectilesRef.current.push({
-                 id: Math.random().toString(), ownerId: tower.id, // Track owner for damage
-                 x: tower.x, y: tower.y, targetId: null,
-                 velocity: { x: Math.cos(randomizedAngle) * 5, y: Math.sin(randomizedAngle) * 5 }, 
-                 speed: 5, damage: effectiveDamage,
-                 color: tower.level >= 7 ? '#3b82f6' : '#ff5500',
-                 radius: 5, type: 'FLAME', pierce: FLAME_MAX_TARGETS, lifespan: 30, hitIds: [], 
-                 isBlueFire: tower.level >= 7,
-                 healingReduction: healRed 
-            });
+            for (let stream = 0; stream < FLAME_STREAMS; stream++) {
+                 const randomizedAngle = angle + (Math.random() * FLAME_SPREAD - FLAME_SPREAD/2);
+                 projectilesRef.current.push({
+                      id: Math.random().toString(), ownerId: tower.id, // Track owner for damage
+                      x: tower.x, y: tower.y, targetId: null,
+                      velocity: { x: Math.cos(randomizedAngle) * 5, y: Math.sin(randomizedAngle) * 5 },
+                      speed: 5, damage: streamDamage,
+                      color: tower.level >= 7 ? '#3b82f6' : '#ff5500',
+                      radius: 5, type: 'FLAME', pierce: FLAME_MAX_TARGETS, lifespan: flameLife, maxLifespan: flameLife, hitIds: [],
+                      isBlueFire: tower.level >= 7,
+                      healingReduction: healRed
+                 });
+            }
             tower.burstCount++;
             if (tower.burstCount >= FLAME_BURST_SHOTS) {
                 tower.cooldownTimer = FLAME_BURST_PAUSE_FRAMES / speedMult; 
@@ -1493,8 +1498,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                  endX: predX, endY: predY, // Targeted Location
                  velocity: { x: 0, y: 0 }, 
                  speed: speed, damage: effectiveDamage,
-                 color: '#71717a', radius: 6, type: 'MORTAR_SHELL', 
-                 pierce: 0, lifespan: 120, splashRadius: 100,
+                 color: '#71717a', radius: 6, type: 'MORTAR_SHELL',
+                 pierce: 0, lifespan: getTravelLifespan(effectiveRange, 4, 120), splashRadius: 100,
                  isExplosive: tower.level >= 7 // Napalm flag
             });
         }
@@ -1506,7 +1511,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                  endX: target.x + (Math.random() * 20 - 10), endY: target.y + (Math.random() * 20 - 10),
                  velocity: { x: Math.cos(angle) * 6, y: Math.sin(angle) * 6 }, 
                  speed: 6, damage: effectiveDamage,
-                 color: tower.level >= 7 ? '#14532d' : '#bef264', radius: 6, type: 'GLUE_BOMB', pierce: 1, lifespan: 60
+                 color: tower.level >= 7 ? '#14532d' : '#bef264', radius: 6, type: 'GLUE_BOMB', pierce: 1, lifespan: getTravelLifespan(effectiveRange, 6, 60)
             });
         }
         else if (tower.type === TowerType.LASER) {
@@ -1576,7 +1581,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               velocity: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
               speed: speed, damage: effectiveDamage,
               color: tower.type === TowerType.TURRET && tower.level >= 7 && (tower.rampUpMultiplier||1) > 1.2 ? '#ef4444' : '#ffff00',
-              radius: 3, type: 'BULLET', pierce: (tower.type === TowerType.SNIPER && tower.level >= 7 ? 3 : 1) + armory.bulletPierce, lifespan: 60,
+              radius: 3, type: 'BULLET', pierce: (tower.type === TowerType.SNIPER && tower.level >= 7 ? 3 : 1) + armory.bulletPierce, lifespan: getTravelLifespan(effectiveRange, speed, 60),
               isExplosive: tower.type === TowerType.SURVIVOR && tower.level >= 7,
               isHoming: tower.isBuffed 
             });
